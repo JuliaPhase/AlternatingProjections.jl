@@ -3,10 +3,15 @@ A collection of abstract types representing problems and methods for their solut
 """
 module AbstractProblems
 
+import CommonSolve: init, solve, solve!, step!
+
 export Problem,
     Algorithm,
     IterativeAlgorithm,
+    init,
     solve,
+    solve!,
+    step!,
     solution,
     history,
     lasty,
@@ -165,6 +170,46 @@ function solve(p::Problem, algs::Tuple{Vararg{IterativeAlgorithm}}, args...; kwa
     end
 end
 
+# Any other arguments: the same MethodError as before CommonSolve. Without this method they would go to the default
+# method of CommonSolve, solve(args...) = solve!(init(args...)).
+solve(p::Problem, args...; kwargs...) = throw(MethodError(solve, (p, args...)))
+
+"""
+    SolveOnce
+
+Result of [`init`](@ref) for the algorithms without steps: the arguments of `solve`, kept for `solve!`.
+"""
+struct SolveOnce{P<:Problem,A<:Union{Algorithm,Tuple{Vararg{IterativeAlgorithm}}},K<:NamedTuple}
+    problem::P
+    alg::A
+    kwargs::K
+end
+
+"""
+    init(p::Problem, alg; kwargs...)
+
+Prepare the solution of problem `p` with method `alg` (an algorithm or a tuple of iterative algorithms), with the same
+keyword arguments as in [`solve`](@ref). `solve!(init(p, alg; kwargs...))` gives the same result as
+`solve(p, alg; kwargs...)`.
+
+By default `init` only keeps the arguments, `solve!` calls `solve` with them, and `step!` is not available. An algorithm
+with steps defines its own methods of `init`, `step!` and `solve!`, and also `solve(p, alg; kwargs...) =
+solve!(init(p, alg; kwargs...))`.
+"""
+init(p::Problem, alg::Algorithm; kwargs...) = SolveOnce(p, alg, NamedTuple(kwargs))
+function init(p::Problem, algs::Tuple{Vararg{IterativeAlgorithm}}; kwargs...)
+    return SolveOnce(p, algs, NamedTuple(kwargs))
+end
+
+solve!(s::SolveOnce) = solve(s.problem, s.alg; s.kwargs...)
+
+_algname(alg::Algorithm) = string(nameof(typeof(alg)))
+_algname(algs::Tuple) = "(" * join(map(_algname, algs), ", ") * ")"
+
+function step!(s::SolveOnce, args...; kwargs...)
+    return throw(ArgumentError("$(_algname(s.alg)) has no steps, use solve! or solve"))
+end
+
 # getters for the solution, based on the form (solution, history)
 
 function solution(sol::Tuple{Any,NamedTuple})
@@ -222,7 +267,10 @@ import .AbstractProblems:
     Problem,
     Algorithm,
     IterativeAlgorithm,
+    init,
     solve,
+    solve!,
+    step!,
     initial,
     tolerance,
     maxit,

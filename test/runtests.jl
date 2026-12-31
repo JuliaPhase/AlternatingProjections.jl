@@ -1,6 +1,7 @@
 using AlternatingProjections, FFTW
 # using CairoMakie # for visualisations
 using LinearAlgebra: mul!
+using CommonSolve: CommonSolve
 using Test
 
 @testset "AlternatingProjections.jl" begin
@@ -190,4 +191,63 @@ end
     # sol = solve(problem, drap, maxit=1000);
     sol = solve(problem, DRAPparam(); x⁰=xgood, maxit=1000)
     testsolution(x, sol)
+end
+
+struct UnknownProblem <: Problem end
+struct UnknownAlgorithm <: Algorithm end
+
+@testset "CommonSolve" begin
+    for f in (:init, :solve, :solve!, :step!)
+        @test getproperty(AlternatingProjections, f) === getproperty(CommonSolve, f)
+    end
+
+    # a small problem with a solution
+    a = zeros(16, 16)
+    a[1:5, 1:5] .= 1
+    x = a .* [cis(0.3i - 0.05i * j) for i in 1:16, j in 1:16]
+    p = TwoSetsFP(
+        ConstrainedByAmplitude(a),
+        FourierTransformedSet(ConstrainedByAmplitude(abs.(fft(x)))),
+    )
+    x⁰ = complex(a)
+    ap = APparam(; maxit=20, maxϵ=1e-12)
+    dr = DRparam(; maxit=20)
+    drap = DRAPparam(; maxit=20, β=0.8)
+
+    for alg in (ap, dr, drap, (drap, ap), (ap,))
+        s = init(p, alg; x⁰, maxit=15, keephistory=true)
+        # solve! can be repeated, and gives the same as solve
+        for _ in 1:2
+            sol = solve!(s)
+            ref = solve(p, alg; x⁰, maxit=15, keephistory=true)
+            @test solution(sol) == solution(ref)
+            @test history(sol) == history(ref)
+        end
+        @test x⁰ == a
+        @test_throws ArgumentError step!(s)
+    end
+    @test solution(solve!(init(p, drap))) == solution(solve(p, drap))
+    @test_throws "(DRAPparam, APparam) has no steps" step!(init(p, (drap, ap)))
+
+    # no method for the problem and the algorithm: the error of this package, no recursion
+    q = UnknownProblem()
+    noalg = UnknownAlgorithm()
+    @test_throws "Don't know how to solve UnknownProblem with method APparam" solve(q, ap)
+    @test_throws "Don't know how to solve UnknownProblem with method APparam" solve(q, (ap, dr))
+    @test_throws "Don't know how to solve TwoSetsFP with method UnknownAlgorithm" solve(p, noalg)
+    @test_throws "Don't know how to solve TwoSetsFP with method UnknownAlgorithm" solve!(init(p, noalg))
+    # the arguments that are not a method of solution
+    @test_throws MethodError solve(p)
+    @test_throws MethodError solve(p, 1)
+    @test_throws MethodError solve(p, noalg, x⁰)
+    @test_throws MethodError solve(p, (noalg,))
+    @test_throws MethodError init(p, 1)
+
+    # no call for a Problem goes to the default method of CommonSolve
+    default = which(solve, Tuple{Any})
+    @test default.module === CommonSolve
+    for args in ((p,), (p, 1), (p, ap), (p, noalg), (p, noalg, x⁰), (p, (ap, dr)), (p, (noalg,)), (q, ap))
+        @test which(solve, typeof(args)) !== default
+    end
+    @test isempty(detect_ambiguities(AlternatingProjections.AbstractProblems))
 end
