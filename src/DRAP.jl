@@ -138,10 +138,11 @@ function solve(
     return xᵏ,
     (
         lasty=yᵏ,
-        errhist=errhist,
+        lasterr=ϵ,
+        errhist=trimhist(errhist, k),
         xhist=xhist[1:(j - 1)],
-        disthist=disthist,
-        distgthist=distgthist,
+        disthist=trimhist(disthist, k),
+        distgthist=trimhist(distgthist, k),
         k=k,
     )
 end

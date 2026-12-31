@@ -251,3 +251,59 @@ struct UnknownAlgorithm <: Algorithm end
     end
     @test isempty(detect_ambiguities(AlternatingProjections.AbstractProblems))
 end
+
+# an algorithm of a user that returns only the old fields of the history
+struct IdentityStep <: IterativeAlgorithm end
+function AlternatingProjections.solve(
+    ::TwoSetsFP, ::IdentityStep, x⁰, ϵ, maxit, keephistory::Bool, snapshots::Vector{Int64}; kwargs...
+)
+    return x⁰, (lasty=x⁰, errhist=Float64[], xhist=typeof(x⁰)[], disthist=Float64[], distgthist=Float64[], k=1)
+end
+
+@testset "Chains of algorithms" begin
+    a = zeros(16, 16)
+    a[1:5, 1:5] .= 1
+    x = a .* [cis(0.3i - 0.05i * j) for i in 1:16, j in 1:16]
+    p = TwoSetsFP(
+        ConstrainedByAmplitude(a),
+        FourierTransformedSet(ConstrainedByAmplitude(abs.(fft(x)))),
+    )
+    x⁰ = complex(a)
+    gtfun = z -> sum(abs2, z - x)
+    loose = 0.02
+
+    for first in (APparam, DRparam, DRAPparam)
+        kw = first === DRparam ? (;) : (; gtfun)
+        # stopped by the tolerance: the history has k values, the last error is below the tolerance
+        sol = solve(p, first(; maxit=1000, maxϵ=loose, keephistory=true); x⁰, kw...)
+        k = itersteps(sol)
+        @test 1 < k < 1000
+        @test length(errhist(sol)) == length(disthist(sol)) == k
+        first === DRparam || @test length(distgthist(sol)) == k
+        @test lasterr(sol) == errhist(sol)[end] <= loose
+        @test all(>(loose), errhist(sol)[1:(end - 1)])
+
+        # with or without the history the chain does the same
+        for tol in (loose / 100, 2loose)
+            polish(keephistory) = APparam(; maxit=7, maxϵ=tol, keephistory)
+            s1 = solve(p, (first(; maxit=1000, maxϵ=loose, keephistory=true), polish(true)); x⁰, kw...)
+            s2 = solve(p, (first(; maxit=1000, maxϵ=loose), polish(false)); x⁰, kw...)
+            @test solution(s1) == solution(s2)
+            @test itersteps(s1) == itersteps(s2) == length(errhist(s1))
+            @test lasterr(s1) == lasterr(s2) == errhist(s1)[end]
+            # the second algorithm is skipped only if its tolerance is already reached
+            @test (itersteps(s1) == k) == (tol > loose)
+        end
+    end
+
+    # one algorithm in a tuple, also with the arguments given by position
+    ap = APparam(; maxit=5)
+    ref = solution(solve(p, ap; x⁰))
+    @test solution(solve(p, (ap,); x⁰)) == ref
+    @test solution(solve(p, (ap,), x⁰, missing, 5, false, Int64[])) == ref
+
+    # an algorithm without the last error does not stop the chain
+    tight = APparam(; maxit=5, maxϵ=1e-12)
+    @test isnothing(lasterr(solve(p, IdentityStep(); x⁰)))
+    @test solution(solve(p, (IdentityStep(), tight); x⁰)) == ref
+end

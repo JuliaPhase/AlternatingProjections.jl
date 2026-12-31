@@ -15,6 +15,7 @@ export Problem,
     solution,
     history,
     lasty,
+    lasterr,
     errhist,
     disthist,
     distgthist,
@@ -127,19 +128,6 @@ function solve(
 )
     return solve(p, algs, x⁰, ϵ, maxit, keephistory, snapshots; kwargs...)
 end
-# for one tuple just call algorithm
-function solve(
-    p::Problem,
-    algs::Tuple{Vararg{IterativeAlgorithm,1}};
-    x⁰=initial(algs[1]),
-    ϵ=tolerance(algs[1]),
-    maxit=maxit(algs[1]),
-    keephistory=keephistory(algs[1]),
-    snapshots=snapshots(algs[1]),
-    kwargs...,
-)
-    return solve(p, algs[1], x⁰, ϵ, maxit, keephistory, snapshots; kwargs...)
-end
 
 # Now proceed with the unpacked default or specified by the user values
 function solve(p::Problem, alg::IterativeAlgorithm, args...; kwargs...)
@@ -150,8 +138,10 @@ end
 function solve(p::Problem, algs::Tuple{Vararg{IterativeAlgorithm}}, args...; kwargs...)
     # solve with the first algorithm
     sol1 = solve(p, algs[1], args...; kwargs...)
-    # if the error is smaller than the tolerane of the following algorithm, do nothing
-    if !ismissing(tolerance(algs[2])) && last(errhist(sol1)) <= tolerance(algs[2])
+    length(algs) == 1 && return sol1
+    # if the error is smaller than the tolerance of the following algorithm, do nothing
+    err1 = lasterr(sol1)
+    if !ismissing(tolerance(algs[2])) && !isnothing(err1) && err1 <= tolerance(algs[2])
         return sol1
     else
         # else continue starting with the last value and combine the solutions
@@ -228,6 +218,21 @@ function errhist(sol::Tuple{Any,NamedTuple})
     return get(history(sol), :errhist, nothing)
 end
 
+"""
+    lasterr(sol)
+
+The error at the last iteration, the one that is compared with the tolerance. It is known also when the history is not
+kept. If the algorithm does not return it, the last value of the error history, or `nothing` if there is no history.
+"""
+function lasterr(sol::Tuple{Any,NamedTuple})
+    haskey(history(sol), :lasterr) && return history(sol).lasterr
+    h = errhist(sol)
+    return isnothing(h) || isempty(h) ? nothing : last(h)
+end
+
+# the history arrays are allocated for maxit iterations, only the first k are made
+trimhist(h, k) = resize!(h, min(k, length(h)))
+
 function disthist(sol::Tuple{Any,NamedTuple})
     return get(history(sol), :disthist, nothing)
 end
@@ -250,6 +255,8 @@ function combinehist(sol1::Tuple{Any,NamedTuple}, sol2::Tuple{Any,NamedTuple})
     for k in allkeys
         if k == :lasty
             push!(allvalues, lasty(sol2))
+        elseif k == :lasterr
+            push!(allvalues, lasterr(sol2))
         elseif k == :k
             push!(allvalues, itersteps(sol1) + itersteps(sol2))
         else
@@ -279,7 +286,9 @@ import .AbstractProblems:
     solution,
     history,
     lasty,
+    lasterr,
     errhist,
+    trimhist,
     disthist,
     distgthist,
     xhist,

@@ -93,7 +93,15 @@ function solve(
     if keephistory
         @info "The distance between the sets at the solution point is $(disthist[k])"
     end
-    return xᵏ, (lasty=yᵏ, errhist=errhist, xhist=xhist[1:(j - 1)], disthist=disthist, k=k)
+    return xᵏ,
+    (
+        lasty=yᵏ,
+        lasterr=ϵ,
+        errhist=trimhist(errhist, k),
+        xhist=xhist[1:(j - 1)],
+        disthist=trimhist(disthist, k),
+        k=k,
+    )
 end
 
 export DR, DRparam
