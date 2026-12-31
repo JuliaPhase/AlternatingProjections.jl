@@ -311,16 +311,19 @@ end
     @test isnothing(lasterr(solve(p, IdentityStep(); x⁰)))
     @test solution(solve(p, (IdentityStep(), tight); x⁰)) == ref
 
-    # verbose = false: nothing is printed, the result is the same
+    # nothing is printed without verbose = true, the result is the same
     for alg in (APparam, DRparam, DRAPparam)
         par = alg(; maxit=5, keephistory=true, snapshots=[2])
-        quiet, printed = mktemp() do path, io
-            s = redirect_stdout(() -> (@test_logs solve(p, par; x⁰, verbose=false)), io)
+        report(; kw...) = mktemp() do path, io
+            s = redirect_stdout(() -> solve(p, par; x⁰, kw...), io)
             flush(io)
             s, read(path, String)
         end
+        quiet, printed = @test_logs report()
         @test isempty(printed)
-        @test solution(quiet) == solution(solve(p, par; x⁰))
+        loud, printed = @test_logs (:info,) match_mode = :any report(; verbose=true)
+        @test occursin("5 iterations", printed) && occursin("snapshot", printed)
+        @test solution(quiet) == solution(loud)
         @test length(xhist(quiet)) == 1
     end
 end

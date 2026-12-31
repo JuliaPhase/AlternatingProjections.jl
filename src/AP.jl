@@ -30,7 +30,7 @@ function solve(
     keephistory::Bool,
     snapshots::Vector{Int64};
     gtfun=nothing,
-    verbose::Bool=true,
+    verbose::Bool=false,
 )
     A = p.A
     B = p.B

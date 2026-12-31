@@ -26,7 +26,7 @@ snapshots(alg::DRparam) = alg.snapshots
 
 function solve(
     p::TwoSetsFP, alg::DRparam, x⁰, maxϵ, maxit, keephistory::Bool, snapshots::Vector{Int64};
-    verbose::Bool=true,
+    verbose::Bool=false,
 )
     A = p.A
     B = p.B
