@@ -96,6 +96,8 @@ Optionally keep the error history and the iteration snapshots.
 
 If sequence of the iterative algorithms is given, they are run subsequently, using the last state of the previous algorith as the inital value.
 
+The projection methods (AP, DR, DRAP) report the number of iterations on the screen; `verbose = false` switches this off.
+
 """
 function solve(p::Problem, alg::Algorithm; kwargs...)
     return error("Don't know how to solve ", typeof(p), " with method ", typeof(alg))

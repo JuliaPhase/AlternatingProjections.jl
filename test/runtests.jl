@@ -310,4 +310,17 @@ end
     tight = APparam(; maxit=5, maxϵ=1e-12)
     @test isnothing(lasterr(solve(p, IdentityStep(); x⁰)))
     @test solution(solve(p, (IdentityStep(), tight); x⁰)) == ref
+
+    # verbose = false: nothing is printed, the result is the same
+    for alg in (APparam, DRparam, DRAPparam)
+        par = alg(; maxit=5, keephistory=true, snapshots=[2])
+        quiet, printed = mktemp() do path, io
+            s = redirect_stdout(() -> (@test_logs solve(p, par; x⁰, verbose=false)), io)
+            flush(io)
+            s, read(path, String)
+        end
+        @test isempty(printed)
+        @test solution(quiet) == solution(solve(p, par; x⁰))
+        @test length(xhist(quiet)) == 1
+    end
 end

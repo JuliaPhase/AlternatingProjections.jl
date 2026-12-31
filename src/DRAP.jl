@@ -39,6 +39,7 @@ function solve(
     keephistory::Bool,
     snapshots::Vector{Int64};
     gtfun=nothing,
+    verbose::Bool=true,
 )
     A = p.A
     B = p.B
@@ -53,9 +54,9 @@ function solve(
 
     # Make an array of changing beta of length maxit or use the same beta
     if typeof(β) == Float64  
-        @info "beta is a constant"  
+        verbose && @info "beta is a constant"
     else # Vector{Float64}
-        @info "beta is a vector"
+        verbose && @info "beta is a vector"
         if length(β) < maxit
             β = [β; fill(β[end], maxit - length(β))]
             # @info "Beta is upadated to a vector of lenght $(length(β)) " β
@@ -123,16 +124,16 @@ function solve(
         end
 
         if k ∈ snapshots
-            println("Saving snapshot # $j, iteration # $k")
+            verbose && println("Saving snapshot # $j, iteration # $k")
             xhist[j] .= xᵏ
             j += 1
         end
     end
 
-    println(
+    verbose && println(
         "Using $(supertype(typeof(alg))): to converge with $ϵ accuracy, it took me $k iterations",
     )
-    if keephistory
+    if keephistory && verbose
         @info "The distance between the sets at the solution point is $(disthist[k])"
     end
     return xᵏ,

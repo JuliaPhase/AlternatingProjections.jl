@@ -25,7 +25,8 @@ keephistory(alg::DRparam) = alg.keephistory
 snapshots(alg::DRparam) = alg.snapshots
 
 function solve(
-    p::TwoSetsFP, alg::DRparam, x⁰, maxϵ, maxit, keephistory::Bool, snapshots::Vector{Int64}
+    p::TwoSetsFP, alg::DRparam, x⁰, maxϵ, maxit, keephistory::Bool, snapshots::Vector{Int64};
+    verbose::Bool=true,
 )
     A = p.A
     B = p.B
@@ -81,16 +82,16 @@ function solve(
         end
 
         if k ∈ snapshots
-            println("Saving snapshot # $j, iteration # $k")
+            verbose && println("Saving snapshot # $j, iteration # $k")
             xhist[j] .= xᵏ
             j += 1
         end
     end
 
-    println(
+    verbose && println(
         "Using $(supertype(typeof(alg))): to converge with $ϵ accuracy, it took me $k iterations",
     )
-    if keephistory
+    if keephistory && verbose
         @info "The distance between the sets at the solution point is $(disthist[k])"
     end
     return xᵏ,
